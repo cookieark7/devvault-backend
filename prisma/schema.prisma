@@ -1,0 +1,468 @@
+// =============================================================================
+// DevVault — Prisma Schema
+// Stack: PostgreSQL + Prisma ORM
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+  UNLISTED
+}
+
+enum ResourceType {
+  SNIPPET
+  BOOKMARK
+  NOTE
+}
+
+enum Platform {
+  MACOS
+  LINUX
+  WINDOWS
+  CROSS_PLATFORM
+}
+
+// =============================================================================
+// USER & AUTH
+// =============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String?  @map("display_name")
+  bio          String?
+  avatarUrl    String?  @map("avatar_url")
+  website      String?
+  role         Role     @default(USER)
+  isVerified   Boolean  @default(false) @map("is_verified")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  refreshTokens RefreshToken[]
+  snippets      Snippet[]
+  bookmarks     Bookmark[]
+  notes         Note[]
+  collections   Collection[]
+  tags          Tag[]
+  stars         Star[]
+  comments      Comment[]
+  commands      Command[]
+  prompts       Prompt[]
+  apiKeys       ApiKey[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  keyHash    String    @unique @map("key_hash")
+  prefix     String
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime? @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([keyHash])
+  @@map("api_keys")
+}
+
+// =============================================================================
+// COLLECTIONS (Folders / Workspaces)
+// =============================================================================
+
+model Collection {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  color       String?  // hex color, e.g. "#6366f1"
+  icon        String?  // emoji or icon name
+  isPinned    Boolean  @default(false) @map("is_pinned")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  snippets  Snippet[]
+  bookmarks Bookmark[]
+  notes     Note[]
+  commands  Command[]
+  prompts   Prompt[]
+
+  @@index([userId])
+  @@map("collections")
+}
+
+// =============================================================================
+// TAGS
+// =============================================================================
+
+model Tag {
+  id    String  @id @default(cuid())
+  name  String
+  color String? // hex color
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  snippetTags  SnippetTag[]
+  bookmarkTags BookmarkTag[]
+  noteTags     NoteTag[]
+  commandTags  CommandTag[]
+  promptTags   PromptTag[]
+
+  @@unique([userId, name]) // tag names are unique per user
+  @@index([userId])
+  @@map("tags")
+}
+
+// =============================================================================
+// SNIPPETS
+// =============================================================================
+
+model Snippet {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  code        String     @db.Text
+  language    String     // "typescript", "python", "bash", etc.
+  visibility  Visibility @default(PRIVATE)
+  isPinned    Boolean    @default(false) @map("is_pinned")
+  viewCount   Int        @default(0) @map("view_count")
+  copyCount   Int        @default(0) @map("copy_count")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  userId       String      @map("user_id")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String?     @map("collection_id")
+  collection   Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  tags     SnippetTag[]
+  stars    Star[]
+  comments Comment[]
+
+  @@index([userId])
+  @@index([collectionId])
+  @@index([language])
+  @@index([visibility])
+  @@map("snippets")
+}
+
+model SnippetTag {
+  snippetId String  @map("snippet_id")
+  tagId     String  @map("tag_id")
+  snippet   Snippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([snippetId, tagId])
+  @@map("snippet_tags")
+}
+
+// =============================================================================
+// BOOKMARKS
+// =============================================================================
+
+model Bookmark {
+  id          String     @id @default(cuid())
+  title       String
+  url         String
+  description String?
+  favicon     String?    // stored favicon URL
+  ogImage     String?    @map("og_image")
+  visibility  Visibility @default(PRIVATE)
+  isPinned    Boolean    @default(false) @map("is_pinned")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  userId       String      @map("user_id")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String?     @map("collection_id")
+  collection   Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  tags  BookmarkTag[]
+  stars Star[]
+
+  @@index([userId])
+  @@index([collectionId])
+  @@map("bookmarks")
+}
+
+model BookmarkTag {
+  bookmarkId String   @map("bookmark_id")
+  tagId      String   @map("tag_id")
+  bookmark   Bookmark @relation(fields: [bookmarkId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([bookmarkId, tagId])
+  @@map("bookmark_tags")
+}
+
+// =============================================================================
+// NOTES
+// =============================================================================
+
+model Note {
+  id         String     @id @default(cuid())
+  title      String
+  content    String     @db.Text // Markdown content
+  visibility Visibility @default(PRIVATE)
+  isPinned   Boolean    @default(false) @map("is_pinned")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  userId       String      @map("user_id")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String?     @map("collection_id")
+  collection   Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  tags  NoteTag[]
+  stars Star[]
+
+  @@index([userId])
+  @@index([collectionId])
+  @@map("notes")
+}
+
+model NoteTag {
+  noteId String @map("note_id")
+  tagId  String @map("tag_id")
+  note   Note   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, tagId])
+  @@map("note_tags")
+}
+
+// =============================================================================
+// STARS (Favourites — polymorphic via nullable FKs)
+// =============================================================================
+
+model Star {
+  id           String       @id @default(cuid())
+  resourceType ResourceType @map("resource_type")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snippetId  String?   @map("snippet_id")
+  snippet    Snippet?  @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+  bookmarkId String?   @map("bookmark_id")
+  bookmark   Bookmark? @relation(fields: [bookmarkId], references: [id], onDelete: Cascade)
+  noteId     String?   @map("note_id")
+  note       Note?     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, snippetId])
+  @@unique([userId, bookmarkId])
+  @@unique([userId, noteId])
+  @@index([userId])
+  @@map("stars")
+}
+
+// =============================================================================
+// COMMENTS (on Snippets only — extend to other models as needed)
+// =============================================================================
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  userId   String  @map("user_id")
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snippetId String @map("snippet_id")
+  snippet  Snippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+
+  // Nested replies
+  parentId String?   @map("parent_id")
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("CommentReplies")
+
+  @@index([snippetId])
+  @@index([userId])
+  @@map("comments")
+}
+
+// =============================================================================
+// COMMANDS (Terminal / Shell commands)
+// =============================================================================
+
+model Command {
+  id          String     @id @default(cuid())
+  title       String
+  command     String     @db.Text
+  description String?    @db.Text
+  platform    Platform   @default(CROSS_PLATFORM)
+  visibility  Visibility @default(PRIVATE)
+  isPinned    Boolean    @default(false) @map("is_pinned")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  userId       String      @map("user_id")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String?     @map("collection_id")
+  collection   Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  tags CommandTag[]
+
+  @@index([userId])
+  @@index([collectionId])
+  @@index([platform])
+  @@map("commands")
+}
+
+model CommandTag {
+  commandId String  @map("command_id")
+  tagId     String  @map("tag_id")
+  command   Command @relation(fields: [commandId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([commandId, tagId])
+  @@map("command_tags")
+}
+
+// =============================================================================
+// PROMPTS (AI / LLM prompts)
+// =============================================================================
+
+model Prompt {
+  id         String     @id @default(cuid())
+  title      String
+  content    String     @db.Text
+  useCase    String?    @map("use_case")
+  model      String     // AI model name: "gpt-4o", "claude-sonnet-4", etc.
+  visibility Visibility @default(PRIVATE)
+  isPinned   Boolean    @default(false) @map("is_pinned")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  userId       String      @map("user_id")
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String?     @map("collection_id")
+  collection   Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  tags PromptTag[]
+
+  @@index([userId])
+  @@index([collectionId])
+  @@index([model])
+  @@map("prompts")
+}
+
+model PromptTag {
+  promptId String @map("prompt_id")
+  tagId    String @map("tag_id")
+  prompt   Prompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([promptId, tagId])
+  @@map("prompt_tags")
+}
+
+// =============================================================================
+// EMBEDDINGS (pgvector — semantic search index)
+// =============================================================================
+// Polymorphic: one row per indexed resource across every content type.
+// The `embedding` column is a pgvector `vector(768)` (nomic-embed-text).
+// Prisma cannot read/write Unsupported columns, so all vector I/O happens via
+// raw SQL in embedding.repository.ts. The extension + HNSW index are created in
+// the migration (Prisma does not emit either).
+model ResourceEmbedding {
+  id           String                     @id @default(cuid())
+  resourceType String                     @map("resource_type") // SNIPPET | BOOKMARK | NOTE | COMMAND | PROMPT | PROJECT_DOC
+  resourceId   String                     @map("resource_id")
+  userId       String                     @map("user_id")
+  model        String
+  content      String                     @db.Text
+  embedding    Unsupported("vector(768)")
+  createdAt    DateTime                   @default(now()) @map("created_at")
+  updatedAt    DateTime                   @updatedAt @map("updated_at")
+
+  @@unique([resourceType, resourceId])
+  @@index([userId])
+  @@map("resource_embeddings")
+}
+
+// =============================================================================
+// KNOWLEDGE HUB (filesystem-synced projects + markdown docs)
+// =============================================================================
+// The .md files on disk under KNOWLEDGE_ROOT are the source of truth. These
+// tables only mirror metadata (path, title, hash, mermaid flag). Doc content is
+// read from disk on demand; the tree is derived from relPath at read time.
+model Project {
+  id          String       @id @default(cuid())
+  slug        String
+  name        String
+  description String?
+  rootPath    String       @map("root_path") // directory name relative to KNOWLEDGE_ROOT
+  ownerId     String       @map("owner_id")  // user that owns the synced library
+  docCount    Int          @default(0) @map("doc_count")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  docs ProjectDoc[]
+
+  @@unique([ownerId, slug])
+  @@index([ownerId])
+  @@map("projects")
+}
+
+model ProjectDoc {
+  id          String   @id @default(cuid())
+  projectId   String   @map("project_id")
+  slug        String
+  title       String
+  relPath     String   @map("rel_path") // POSIX path relative to the project root
+  contentHash String   @map("content_hash")
+  byteSize    Int      @default(0) @map("byte_size")
+  hasMermaid  Boolean  @default(false) @map("has_mermaid")
+  fileMtime   DateTime @map("file_mtime")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, relPath])
+  @@index([projectId])
+  @@map("project_docs")
+}
