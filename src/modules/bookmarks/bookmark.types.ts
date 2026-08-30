@@ -1,4 +1,5 @@
 import { Visibility } from '@prisma/client';
+import { TagSummary } from '../../common/utils/tags';
 
 export type BookmarkQuery = {
   page?: number;
@@ -17,7 +18,7 @@ export type CreateBookmarkInput = {
   ogImage?: string;
   visibility?: Visibility;
   isPinned?: boolean;
-  tags?: string[];
+  tagIds?: string[];
 };
 
 export type UpdateBookmarkInput = Partial<CreateBookmarkInput>;
@@ -33,6 +34,7 @@ export type BookmarkResponse = {
   ogImage: string | null;
   visibility: Visibility;
   isPinned: boolean;
+  tags: TagSummary[];
   createdAt: Date;
   updatedAt: Date;
 };

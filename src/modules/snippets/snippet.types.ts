@@ -1,4 +1,5 @@
 import { Visibility } from '@prisma/client';
+import { TagSummary } from '../../common/utils/tags';
 
 export type SnippetQuery = {
   page?: number;
@@ -17,7 +18,7 @@ export type CreateSnippetInput = {
   language: string;
   visibility?: Visibility;
   isPinned?: boolean;
-  tags?: string[];
+  tagIds?: string[];
 };
 
 export type UpdateSnippetInput = Partial<Omit<CreateSnippetInput, 'userId'>>;
@@ -34,6 +35,7 @@ export type SnippetResponse = {
   copyCount: number;
   userId: string;
   collectionId: string | null;
+  tags: TagSummary[];
   createdAt: Date;
   updatedAt: Date;
 };

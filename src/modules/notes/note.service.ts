@@ -1,6 +1,7 @@
 import { Prisma, Visibility } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors';
 import { embeddingService } from '../embeddings/embedding.service';
+import { buildTagLinks } from '../../common/utils/tags';
 import { noteRepository } from './note.repository';
 import { CreateNoteInput, NoteListResponse, NoteQuery, NoteResponse, UpdateNoteInput } from './note.types';
 
@@ -84,6 +85,8 @@ export const noteService = {
       throw new BadRequestError('content is required.');
     }
 
+    const tagLinks = await buildTagLinks(input.tagIds, actorUserId);
+
     const payload: Prisma.NoteCreateInput = {
       title: input.title.trim(),
       content: input.content,
@@ -91,20 +94,7 @@ export const noteService = {
       isPinned: input.isPinned ?? false,
       user: { connect: { id: actorUserId } },
       ...(input.collectionId?.trim() ? { collection: { connect: { id: input.collectionId.trim() } } } : {}),
-      ...(input.tags && input.tags.length > 0
-        ? {
-            tags: {
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks.length > 0 ? { tags: { create: tagLinks } } : {}),
     };
 
     const created = await noteRepository.create(payload);
@@ -132,6 +122,9 @@ export const noteService = {
       throw new AppError('Forbidden: you cannot modify this note.', 403);
     }
 
+    const tagLinks =
+      input.tagIds !== undefined ? await buildTagLinks(input.tagIds, actorUserId) : undefined;
+
     const payload: Prisma.NoteUpdateInput = {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -142,21 +135,7 @@ export const noteService = {
           ? { collection: { connect: { id: input.collectionId.trim() } } }
           : { collection: { disconnect: true } }
         : {}),
-      ...(input.tags !== undefined
-        ? {
-            tags: {
-              deleteMany: {},
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks !== undefined ? { tags: { deleteMany: {}, create: tagLinks } } : {}),
     };
 
     const updated = await noteRepository.updateById(id, payload);

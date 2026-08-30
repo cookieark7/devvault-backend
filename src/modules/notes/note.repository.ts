@@ -1,5 +1,6 @@
 import { Note, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { flattenTags, flattenTagsList, tagRelationSelect } from '../../common/utils/tags';
 
 const noteSelect = {
   id: true,
@@ -11,33 +12,38 @@ const noteSelect = {
   isPinned: true,
   createdAt: true,
   updatedAt: true,
+  tags: tagRelationSelect,
 } satisfies Prisma.NoteSelect;
 
 export const noteRepository = {
-  findMany(skip: number, take: number, where: Prisma.NoteWhereInput) {
-    return prisma.note.findMany({
+  async findMany(skip: number, take: number, where: Prisma.NoteWhereInput) {
+    const rows = await prisma.note.findMany({
       where,
       skip,
       take,
       orderBy: { createdAt: 'desc' },
       select: noteSelect,
     });
+    return flattenTagsList(rows);
   },
 
   count(where: Prisma.NoteWhereInput) {
     return prisma.note.count({ where });
   },
 
-  findById(id: string) {
-    return prisma.note.findUnique({ where: { id }, select: noteSelect });
+  async findById(id: string) {
+    const row = await prisma.note.findUnique({ where: { id }, select: noteSelect });
+    return row ? flattenTags(row) : null;
   },
 
-  create(data: Prisma.NoteCreateInput) {
-    return prisma.note.create({ data, select: noteSelect });
+  async create(data: Prisma.NoteCreateInput) {
+    const row = await prisma.note.create({ data, select: noteSelect });
+    return flattenTags(row);
   },
 
-  updateById(id: string, data: Prisma.NoteUpdateInput) {
-    return prisma.note.update({ where: { id }, data, select: noteSelect });
+  async updateById(id: string, data: Prisma.NoteUpdateInput) {
+    const row = await prisma.note.update({ where: { id }, data, select: noteSelect });
+    return flattenTags(row);
   },
 
   deleteById(id: string): Promise<Note> {

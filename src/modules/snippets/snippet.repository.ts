@@ -1,5 +1,6 @@
 import { Prisma, Snippet } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { flattenTags, flattenTagsList, tagRelationSelect } from '../../common/utils/tags';
 
 const snippetPublicSelect = {
   id: true,
@@ -15,43 +16,48 @@ const snippetPublicSelect = {
   collectionId: true,
   createdAt: true,
   updatedAt: true,
+  tags: tagRelationSelect,
 } satisfies Prisma.SnippetSelect;
 
 export const snippetRepository = {
-  findMany(skip: number, take: number, where: Prisma.SnippetWhereInput) {
-    return prisma.snippet.findMany({
+  async findMany(skip: number, take: number, where: Prisma.SnippetWhereInput) {
+    const rows = await prisma.snippet.findMany({
       where,
       skip,
       take,
       orderBy: { createdAt: 'desc' },
       select: snippetPublicSelect,
     });
+    return flattenTagsList(rows);
   },
 
   count(where: Prisma.SnippetWhereInput) {
     return prisma.snippet.count({ where });
   },
 
-  findById(id: string) {
-    return prisma.snippet.findUnique({
+  async findById(id: string) {
+    const row = await prisma.snippet.findUnique({
       where: { id },
       select: snippetPublicSelect,
     });
+    return row ? flattenTags(row) : null;
   },
 
-  create(data: Prisma.SnippetCreateInput) {
-    return prisma.snippet.create({
+  async create(data: Prisma.SnippetCreateInput) {
+    const row = await prisma.snippet.create({
       data,
       select: snippetPublicSelect,
     });
+    return flattenTags(row);
   },
 
-  updateById(id: string, data: Prisma.SnippetUpdateInput) {
-    return prisma.snippet.update({
+  async updateById(id: string, data: Prisma.SnippetUpdateInput) {
+    const row = await prisma.snippet.update({
       where: { id },
       data,
       select: snippetPublicSelect,
     });
+    return flattenTags(row);
   },
 
   deleteById(id: string): Promise<Snippet> {

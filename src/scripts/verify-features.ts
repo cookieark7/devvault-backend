@@ -50,14 +50,14 @@ async function main() {
   const summary = await syncService.sync();
   console.log(JSON.stringify(summary, null, 2));
 
-  const projects = await projectService.listProjects();
+  const projects = await projectService.listProjects(searchUserId);
   console.log(`\nprojects: ${projects.map((p) => `${p.name}(${p.docCount})`).join(', ')}`);
 
   if (projects.length > 0) {
-    const { tree } = await projectService.getProjectTree(projects[0].id);
+    const { tree } = await projectService.getProjectTree(projects[0].id, searchUserId);
     const docId = (await firstMermaidDocId(projects[0].id, tree)) ?? firstDocId(tree);
     if (docId) {
-      const raw = await projectService.getDocRaw(projects[0].id, docId);
+      const raw = await projectService.getDocRaw(projects[0].id, docId, searchUserId);
       console.log(`\nread doc: "${raw.title}" (${raw.relPath})  mermaid=${raw.hasMermaid}  ${raw.content.length} chars`);
       console.log('--- first 240 chars ---');
       console.log(raw.content.slice(0, 240));

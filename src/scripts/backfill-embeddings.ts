@@ -6,22 +6,26 @@
 import 'dotenv/config';
 import { config } from '../config';
 import { prisma } from '../config/database';
-import { embeddingHealthCheck } from '../modules/embeddings/embedding.provider';
+import { activeEmbeddingModel, embeddingHealthCheck } from '../modules/embeddings/embedding.provider';
 import { embeddingService } from '../modules/embeddings/embedding.service';
 
 async function main(): Promise<void> {
   console.log(
-    `[backfill] Ollama=${config.ollamaBaseUrl} model="${config.embeddingModel}" dim=${config.embeddingDim}`,
+    `[backfill] provider=${config.embeddingProvider} model="${activeEmbeddingModel()}" dim=${config.embeddingDim}`,
   );
 
-  // Fail fast if Ollama / the model isn't available, rather than looping through
-  // hundreds of rows that would each fail.
+  // Fail fast if the provider / model isn't available, rather than looping
+  // through hundreds of rows that would each fail.
   try {
     const dim = await embeddingHealthCheck();
-    console.log(`[backfill] Ollama reachable — embedding dimension ${dim}.`);
+    console.log(`[backfill] provider reachable — embedding dimension ${dim}.`);
   } catch (err) {
     console.error(`[backfill] Preflight failed: ${(err as Error).message}`);
-    console.error('[backfill] Ensure `ollama serve` is running and `ollama pull nomic-embed-text` has completed.');
+    if (config.embeddingProvider === 'huggingface') {
+      console.error('[backfill] Check HUGGINGFACE_API_KEY / HUGGINGFACE_MODEL and your network.');
+    } else {
+      console.error('[backfill] Ensure `ollama serve` is running and `ollama pull nomic-embed-text` has completed.');
+    }
     process.exit(1);
   }
 

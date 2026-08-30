@@ -1,4 +1,5 @@
 import { Visibility } from '@prisma/client';
+import { TagSummary } from '../../common/utils/tags';
 
 export type PromptQuery = {
   page?: number;
@@ -17,7 +18,7 @@ export type CreatePromptInput = {
   model: string;
   visibility?: Visibility;
   isPinned?: boolean;
-  tags?: string[];
+  tagIds?: string[];
 };
 
 export type UpdatePromptInput = Partial<Omit<CreatePromptInput, 'userId'>>;
@@ -32,6 +33,7 @@ export type PromptResponse = {
   isPinned: boolean;
   userId: string;
   collectionId: string | null;
+  tags: TagSummary[];
   createdAt: Date;
   updatedAt: Date;
 };

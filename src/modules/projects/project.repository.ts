@@ -1,7 +1,11 @@
 import { prisma } from '../../config/database';
 
 export const projectRepository = {
-  listProjects() {
+  listProjects(ownerId: string) {
+    return prisma.project.findMany({ where: { ownerId }, orderBy: { name: 'asc' } });
+  },
+
+  listAllProjects() {
     return prisma.project.findMany({ orderBy: { name: 'asc' } });
   },
 
@@ -18,5 +22,9 @@ export const projectRepository = {
 
   findDoc(projectId: string, docId: string) {
     return prisma.projectDoc.findFirst({ where: { id: docId, projectId } });
+  },
+
+  deleteDoc(id: string) {
+    return prisma.projectDoc.delete({ where: { id } });
   },
 };

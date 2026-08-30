@@ -1,6 +1,7 @@
 import { Prisma, Visibility } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors';
 import { embeddingService } from '../embeddings/embedding.service';
+import { buildTagLinks } from '../../common/utils/tags';
 import { snippetRepository } from './snippet.repository';
 import {
   CreateSnippetInput,
@@ -128,6 +129,8 @@ export const snippetService = {
 
     validateCreateInput(input);
 
+    const tagLinks = await buildTagLinks(input.tagIds, actorUserId);
+
     const payload: Prisma.SnippetCreateInput = {
       title: input.title.trim(),
       description: input.description?.trim() || null,
@@ -139,20 +142,7 @@ export const snippetService = {
       ...(input.collectionId?.trim()
         ? { collection: { connect: { id: input.collectionId.trim() } } }
         : {}),
-      ...(input.tags && input.tags.length > 0
-        ? {
-            tags: {
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks.length > 0 ? { tags: { create: tagLinks } } : {}),
     };
 
     const created = await snippetRepository.create(payload);
@@ -178,6 +168,9 @@ export const snippetService = {
 
     validateUpdateInput(input);
 
+    const tagLinks =
+      input.tagIds !== undefined ? await buildTagLinks(input.tagIds, actorUserId) : undefined;
+
     const payload: Prisma.SnippetUpdateInput = {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
       ...(input.description !== undefined ? { description: input.description?.trim() || null } : {}),
@@ -190,21 +183,7 @@ export const snippetService = {
           ? { collection: { connect: { id: input.collectionId.trim() } } }
           : { collection: { disconnect: true } }
         : {}),
-      ...(input.tags !== undefined
-        ? {
-            tags: {
-              deleteMany: {},
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks !== undefined ? { tags: { deleteMany: {}, create: tagLinks } } : {}),
     };
 
     const updated = await snippetRepository.updateById(id, payload);

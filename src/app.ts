@@ -50,7 +50,9 @@ export const createApp = () => {
   };
 
   app.use(cors(corsOptions));
-  app.use(express.json());
+  // Raise the JSON limit above the 100kb default so markdown docs (up to ~1 MB)
+  // can be uploaded through the knowledge-hub write endpoint.
+  app.use(express.json({ limit: '2mb' }));
   app.use(requestLogger);
   app.use(rateLimiter);
 

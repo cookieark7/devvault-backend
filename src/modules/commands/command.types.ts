@@ -1,4 +1,5 @@
 import { Platform, Visibility } from '@prisma/client';
+import { TagSummary } from '../../common/utils/tags';
 
 export type CommandQuery = {
   page?: number;
@@ -17,7 +18,7 @@ export type CreateCommandInput = {
   platform?: Platform | string;
   visibility?: Visibility | string;
   isPinned?: boolean;
-  tags?: string[];
+  tagIds?: string[];
 };
 
 export type UpdateCommandInput = Partial<Omit<CreateCommandInput, 'userId'>>;
@@ -32,6 +33,7 @@ export type CommandResponse = {
   isPinned: boolean;
   userId: string;
   collectionId: string | null;
+  tags: TagSummary[];
   createdAt: Date;
   updatedAt: Date;
 };

@@ -1,6 +1,7 @@
 import { Platform, Prisma, Visibility } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors';
 import { embeddingService } from '../embeddings/embedding.service';
+import { buildTagLinks } from '../../common/utils/tags';
 import { commandRepository } from './command.repository';
 import {
   CreateCommandInput,
@@ -126,6 +127,8 @@ export const commandService = {
 
     const normalizedInput = normalizeCreateInput(input);
 
+    const tagLinks = await buildTagLinks(input.tagIds, actorUserId);
+
     const payload: Prisma.CommandCreateInput = {
       title: normalizedInput.title.trim(),
       command: normalizedInput.command,
@@ -137,20 +140,7 @@ export const commandService = {
       ...(normalizedInput.collectionId?.trim()
         ? { collection: { connect: { id: normalizedInput.collectionId.trim() } } }
         : {}),
-      ...(normalizedInput.tags && normalizedInput.tags.length > 0
-        ? {
-            tags: {
-              create: normalizedInput.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks.length > 0 ? { tags: { create: tagLinks } } : {}),
     };
 
     const created = await commandRepository.create(payload);
@@ -170,6 +160,9 @@ export const commandService = {
 
     const normalizedInput = normalizeUpdateInput(input);
 
+    const tagLinks =
+      input.tagIds !== undefined ? await buildTagLinks(input.tagIds, actorUserId) : undefined;
+
     const payload: Prisma.CommandUpdateInput = {
       ...(normalizedInput.title !== undefined ? { title: normalizedInput.title.trim() } : {}),
       ...(normalizedInput.command !== undefined ? { command: normalizedInput.command } : {}),
@@ -182,21 +175,7 @@ export const commandService = {
           ? { collection: { connect: { id: normalizedInput.collectionId.trim() } } }
           : { collection: { disconnect: true } }
         : {}),
-      ...(normalizedInput.tags !== undefined
-        ? {
-            tags: {
-              deleteMany: {},
-              create: normalizedInput.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks !== undefined ? { tags: { deleteMany: {}, create: tagLinks } } : {}),
     };
 
     const updated = await commandRepository.updateById(id, payload);

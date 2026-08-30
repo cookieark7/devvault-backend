@@ -1,6 +1,7 @@
 import { Prisma, Visibility } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors';
 import { embeddingService } from '../embeddings/embedding.service';
+import { buildTagLinks } from '../../common/utils/tags';
 import { promptRepository } from './prompt.repository';
 import {
   CreatePromptInput,
@@ -104,6 +105,8 @@ export const promptService = {
 
     validateCreateInput(input);
 
+    const tagLinks = await buildTagLinks(input.tagIds, actorUserId);
+
     const payload: Prisma.PromptCreateInput = {
       title: input.title.trim(),
       content: input.content,
@@ -115,20 +118,7 @@ export const promptService = {
       ...(input.collectionId?.trim()
         ? { collection: { connect: { id: input.collectionId.trim() } } }
         : {}),
-      ...(input.tags && input.tags.length > 0
-        ? {
-            tags: {
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks.length > 0 ? { tags: { create: tagLinks } } : {}),
     };
 
     const created = await promptRepository.create(payload);
@@ -148,6 +138,9 @@ export const promptService = {
 
     validateUpdateInput(input);
 
+    const tagLinks =
+      input.tagIds !== undefined ? await buildTagLinks(input.tagIds, actorUserId) : undefined;
+
     const payload: Prisma.PromptUpdateInput = {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
       ...(input.content !== undefined ? { content: input.content } : {}),
@@ -160,21 +153,7 @@ export const promptService = {
           ? { collection: { connect: { id: input.collectionId.trim() } } }
           : { collection: { disconnect: true } }
         : {}),
-      ...(input.tags !== undefined
-        ? {
-            tags: {
-              deleteMany: {},
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks !== undefined ? { tags: { deleteMany: {}, create: tagLinks } } : {}),
     };
 
     const updated = await promptRepository.updateById(id, payload);

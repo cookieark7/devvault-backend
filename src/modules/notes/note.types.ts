@@ -1,4 +1,5 @@
 import { Visibility } from '@prisma/client';
+import { TagSummary } from '../../common/utils/tags';
 
 export type NoteQuery = {
   page?: number;
@@ -14,7 +15,7 @@ export type CreateNoteInput = {
   content: string;
   visibility?: Visibility;
   isPinned?: boolean;
-  tags?: string[];
+  tagIds?: string[];
 };
 
 export type UpdateNoteInput = Partial<CreateNoteInput>;
@@ -27,6 +28,7 @@ export type NoteResponse = {
   content: string;
   visibility: Visibility;
   isPinned: boolean;
+  tags: TagSummary[];
   createdAt: Date;
   updatedAt: Date;
 };

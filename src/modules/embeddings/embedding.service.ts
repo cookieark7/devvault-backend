@@ -4,7 +4,7 @@
 
 import { config } from '../../config';
 import { prisma } from '../../config/database';
-import { embed } from './embedding.provider';
+import { activeEmbeddingModel, embed } from './embedding.provider';
 import { embeddingRepository } from './embedding.repository';
 import { buildPreview, buildText, FE_TYPE, ResourceType } from './embedding.text';
 
@@ -60,7 +60,7 @@ export const embeddingService = {
       const text = buildText[type](row);
       if (!text.trim()) return false;
       const vector = await embed(text);
-      await embeddingRepository.upsert(type, row.id, userId, config.embeddingModel, text, vector);
+      await embeddingRepository.upsert(type, row.id, userId, activeEmbeddingModel(), text, vector);
       return true;
     } catch (err) {
       console.warn(`[embeddings] failed to index ${type}:${row?.id}:`, (err as Error).message);

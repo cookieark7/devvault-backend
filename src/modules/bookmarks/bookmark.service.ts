@@ -1,6 +1,7 @@
 import { Prisma, Visibility } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../../common/errors';
 import { embeddingService } from '../embeddings/embedding.service';
+import { buildTagLinks } from '../../common/utils/tags';
 import { bookmarkRepository } from './bookmark.repository';
 import {
   BookmarkListResponse,
@@ -94,6 +95,8 @@ export const bookmarkService = {
       throw new BadRequestError('url is required.');
     }
 
+    const tagLinks = await buildTagLinks(input.tagIds, actorUserId);
+
     const payload: Prisma.BookmarkCreateInput = {
       title: input.title.trim(),
       url: input.url.trim(),
@@ -104,20 +107,7 @@ export const bookmarkService = {
       isPinned: input.isPinned ?? false,
       user: { connect: { id: actorUserId } },
       ...(input.collectionId?.trim() ? { collection: { connect: { id: input.collectionId.trim() } } } : {}),
-      ...(input.tags && input.tags.length > 0
-        ? {
-            tags: {
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks.length > 0 ? { tags: { create: tagLinks } } : {}),
     };
 
     const created = await bookmarkRepository.create(payload);
@@ -145,6 +135,9 @@ export const bookmarkService = {
       throw new AppError('Forbidden: you cannot modify this bookmark.', 403);
     }
 
+    const tagLinks =
+      input.tagIds !== undefined ? await buildTagLinks(input.tagIds, actorUserId) : undefined;
+
     const payload: Prisma.BookmarkUpdateInput = {
       ...(input.title !== undefined ? { title: input.title.trim() } : {}),
       ...(input.url !== undefined ? { url: input.url.trim() } : {}),
@@ -158,21 +151,7 @@ export const bookmarkService = {
           ? { collection: { connect: { id: input.collectionId.trim() } } }
           : { collection: { disconnect: true } }
         : {}),
-      ...(input.tags !== undefined
-        ? {
-            tags: {
-              deleteMany: {},
-              create: input.tags.map((tagStr) => ({
-                tag: {
-                  connectOrCreate: {
-                    where: { userId_name: { userId: actorUserId, name: tagStr.trim() } },
-                    create: { name: tagStr.trim(), user: { connect: { id: actorUserId } } },
-                  },
-                },
-              })),
-            },
-          }
-        : {}),
+      ...(tagLinks !== undefined ? { tags: { deleteMany: {}, create: tagLinks } } : {}),
     };
 
     const updated = await bookmarkRepository.updateById(id, payload);

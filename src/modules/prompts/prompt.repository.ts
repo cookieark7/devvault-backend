@@ -1,5 +1,6 @@
 import { Prisma, Prompt } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { flattenTags, flattenTagsList, tagRelationSelect } from '../../common/utils/tags';
 
 const promptPublicSelect = {
   id: true,
@@ -13,43 +14,48 @@ const promptPublicSelect = {
   collectionId: true,
   createdAt: true,
   updatedAt: true,
+  tags: tagRelationSelect,
 } satisfies Prisma.PromptSelect;
 
 export const promptRepository = {
-  findMany(skip: number, take: number, where: Prisma.PromptWhereInput) {
-    return prisma.prompt.findMany({
+  async findMany(skip: number, take: number, where: Prisma.PromptWhereInput) {
+    const rows = await prisma.prompt.findMany({
       where,
       skip,
       take,
       orderBy: { createdAt: 'desc' },
       select: promptPublicSelect,
     });
+    return flattenTagsList(rows);
   },
 
   count(where: Prisma.PromptWhereInput) {
     return prisma.prompt.count({ where });
   },
 
-  findById(id: string) {
-    return prisma.prompt.findUnique({
+  async findById(id: string) {
+    const row = await prisma.prompt.findUnique({
       where: { id },
       select: promptPublicSelect,
     });
+    return row ? flattenTags(row) : null;
   },
 
-  create(data: Prisma.PromptCreateInput) {
-    return prisma.prompt.create({
+  async create(data: Prisma.PromptCreateInput) {
+    const row = await prisma.prompt.create({
       data,
       select: promptPublicSelect,
     });
+    return flattenTags(row);
   },
 
-  updateById(id: string, data: Prisma.PromptUpdateInput) {
-    return prisma.prompt.update({
+  async updateById(id: string, data: Prisma.PromptUpdateInput) {
+    const row = await prisma.prompt.update({
       where: { id },
       data,
       select: promptPublicSelect,
     });
+    return flattenTags(row);
   },
 
   deleteById(id: string): Promise<Prompt> {
